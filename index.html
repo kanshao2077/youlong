@@ -4,7 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#0b0d0e">
-<title>游龙</title>
+<title>遊龍 — Digital Organism</title>
+<link rel="icon" type="image/png" sizes="128x128" href="./favicon.png?v=white-dragon">
 <style>
 *{box-sizing:border-box}
 :root{--inset:clamp(20px,4vw,48px);--mono:"IBM Plex Mono","SFMono-Regular",Menlo,monospace}
@@ -101,9 +102,12 @@ glowContext.fillStyle=falloff;glowContext.fillRect(0,0,32,32);
 const x=new Float32Array(angles.length),y=new Float32Array(angles.length);
 const sx=new Float32Array(ribCount),sy=new Float32Array(ribCount);
 const glints=[];
-const joints=57,bodyLength=216;
+const joints=65,bodyLength=268;
+// Add length through the middle links, leaving the neck and tail attachments compact.
+const linkLength=Array.from({length:joints},(_,i)=>
+ bodyLength/(joints-1)+60/(joints-1)*sin(PI*(i-.5)/(joints-1))**2);
 const chain=Array.from({length:joints},()=>({x:0,y:0,angle:0}));
-const plumeLengths=[57,78,104,87,63],tailLinks=24,tailStep=Math.max(...plumeLengths)/tailLinks;
+const plumeLengths=[65,96,136,109,73],tailLinks=30,tailStep=Math.max(...plumeLengths)/tailLinks;
 const tailFlow=Array.from({length:tailLinks+1},()=>({x:0,y:0,angle:0,fx:1,fy:0}));
 let headX=0,headY=0,heading=-.4,speed=35,unit=1,worldW=1,worldH=1,ready=false;
 let yawRate=0,attention=0,framing=1;
@@ -124,8 +128,8 @@ let pointer=null,trackingId=null,roamTime=0,lastInput=0;
 function wrap(a){return Math.atan2(sin(a),cos(a))}
 function cruise(s){
  const longX=ease((worldW/worldH-.8)/.95),longY=ease((worldH/worldW-.8)/.95);
- return {x:worldW*(.50+(.163+.073*longX)*sin(s)+.023*sin(2.2*s+.3)),
-         y:worldH*(.50+(.148+.063*longY)*cos(1.27*s+.45))};
+ return {x:worldW*(.50+(.182+.113*longX)*sin(s)+.023*sin(2.2*s+.3)),
+         y:worldH*(.50+(.176+.093*longY)*cos(1.27*s+.45))};
 }
 function resetSpace(){
  const oldW=worldW,oldH=worldH;
@@ -144,7 +148,7 @@ function resetSpace(){
  chain[0]={x:headX,y:headY,angle:heading};
  let s=0;
  for(let i=1;i<joints;i++){
-   const front=chain[i-1],length=bodyLength/(joints-1);
+   const front=chain[i-1],length=linkLength[i];
    let near=s,far=s-.004,p=cruise(far);
    while(Math.hypot(p.x-front.x,p.y-front.y)<length){
      near=far;far-=.004;p=cruise(far);
@@ -180,7 +184,7 @@ function advance(dt){
  const steps=Math.ceil(dt*90);
  for(let n=0;n<steps;n++){
    const stepTime=dt/steps;
-   if(!pointer)roamTime+=stepTime*.41;
+   if(!pointer)roamTime+=stepTime*.35;
    const goal=pointer?{x:pointer.x*worldW,y:pointer.y*worldH}:cruise(roamTime);
    const dx=goal.x-headX,dy=goal.y-headY,dist=Math.hypot(dx,dy);
    const proximity=pointer?1-ease(dist/55):0;
@@ -201,9 +205,9 @@ function advance(dt){
    headX+=steering*cos(heading)*distance+settle*dx;
    headY+=steering*sin(heading)*distance+settle*dy;
    chain[0].x=headX;chain[0].y=headY;chain[0].angle=heading;
-   const len=(bodyLength+8*(1-Math.exp(-age/180)))/(joints-1);
+   const growth=8*(1-Math.exp(-age/180))/(joints-1);
    for(let i=1;i<joints;i++){
-     const j=chain[i],front=chain[i-1],u=i/(joints-1);
+     const j=chain[i],front=chain[i-1],u=i/(joints-1),len=linkLength[i]+growth;
      // The wake propagates through joint positions. Small body waves persist while hovering.
      const pull=Math.atan2(front.y-j.y,front.x-j.x);
      const rest=front.angle+.024*sin(time*2.25-6*u)*(.25+u);
@@ -357,7 +361,8 @@ function featherFans(t,front){
    const opening=ease((beat-.28)/.69);
    const outer=-side*curvature[i];
    const fanOpen=fold[i]*(.59+.59*opening+.14*cos(phase)+.17*turnEnergy+.27*outer);
-   const breadth=(25+38*envelope)*(1+.18*cos(12*u+side))*fanOpen;
+   const neckTaper=1-.68*ease((u-.77)/.22);
+   const breadth=(25+38*envelope)*(1+.18*cos(12*u+side))*fanOpen*neckTaper;
    const sweep=(20+30*envelope)*(1+.26*sin(phase-.8)+speed/400-.09*outer);
    const warm=ease((pulse+turnEnergy*.47-.38)/.68);
    const roll=phase+3*u;
@@ -563,6 +568,94 @@ function tailSilk(t){
    ctx.strokeStyle='#d4efe7';ctx.globalAlpha=.57*sin(PI*progress)**2;ctx.lineWidth=.34;ctx.stroke();
  }
 }
+// Split each curved strip into four banks of fibres so the light can move through it.
+function headRibbon(stations,count,pigment){
+ const bands=Array.from({length:4},()=>new Path2D()),weft=new Path2D();
+ const sections=Array.from({length:8*(stations.length-1)+1},(_,k)=>{
+   const i=Math.min(stations.length-2,Math.floor(k/8)),f=k/8-i;
+   const a=stations[Math.max(0,i-1)],b=stations[i],c=stations[i+1],d=stations[Math.min(stations.length-1,i+2)];
+   return b.map((v,j)=>{
+     const bend=2*a[j]-5*v+4*c[j]-d[j],twist=3*v-a[j]-3*c[j]+d[j];
+     return v+.5*f*(c[j]-a[j]+f*(bend+f*twist));
+   });
+ });
+ for(let j=0;j<count;j++){
+   const v=j/(count-1),path=bands[Math.min(3,Math.floor(4*v))];
+   sections.forEach(([x,y,ex,ey],k)=>{
+     const arch=.16*sin(PI*v)*sin(PI*k/(sections.length-1));
+     const px=x+(ex-x)*v+(ey-y)*arch,py=y+(ey-y)*v-(ex-x)*arch;
+     if(k)path.lineTo(px,py);else path.moveTo(px,py);
+   });
+ }
+ for(let k=2;k<sections.length-2;k+=3){
+   const [x,y,ex,ey]=sections[k],next=sections[k+1];
+   weft.moveTo(x,y);weft.quadraticCurveTo((x+ex)*.5+.17*(ey-y),(y+ey)*.5-.17*(ex-x),next[2],next[3]);
+ }
+ return {bands,weft,pigment};
+}
+const dragonSilks=[
+ headRibbon([[-24,-40,-24,-40],[-19,-29,-23,-27],[-5,-24,-11,-20],[6,-15,1,-9]],32,'#b8b6e3'),
+ headRibbon([[-17,5,-19,10],[-3,5,-8,12],[11,6,9,11],[23,5.5,21,9],[29,4.8,28,7.4],[31,5.1,30.5,6.3]],37,'#bfb8e0'),
+ headRibbon([[2,7,4,10],[-11,8,-8,15],[-23,12,-19,16],[-32,19,-32,19]],27,'#a3cbda'),
+ headRibbon([[-24,0,-26,9],[-10,-5,-13,12],[2,-5,-1,10],[14,-3,12,4],[23,-4,22,2.6],[29,-5.8,28,2.4],[32,-4.8,32,2.6],[33.5,-2,33.5,.9]],51,'#9bdbcf'),
+ headRibbon([[-42,-37,-42,-37],[-33,-26,-35,-21],[-17,-23,-21,-16],[-5,-18,-9,-10],[4,-12,0,-9]],36,'#b9cadf'),
+ headRibbon([[-24,-17,-23,-15],[-7,-19,-10,-12],[3,-17,2,-11],[13,-10,10,-7],[20,-6,18,-3]],40,'#b4e6d6'),
+ headRibbon([[14,-5,14,-3.8],[21,-5.4,20,-3],[26,-7.1,25,-4.8],[29.5,-7.4,29,-5.4],[32,-6,32,-4.2],[33,-3.4,33,-2.5]],26,'#bfe8da'),
+ headRibbon([[-28,-9,-28,-9],[-14,-8,-17,-1],[-4,-7,-9,4],[3,-5,0,-3]],27,'#afaed9'),
+ headRibbon([[-29,5,-29,5],[-17,1,-19,7],[-5,-2,-9,7],[4,-4,4,-2]],29,'#a8ced8'),
+ headRibbon([[26,-4.6,26,-4.4],[28,-5.7,28,-5.1],[30,-5.2,30,-4.7],[30.8,-4.1,30.8,-4]],10,'#cee8df')
+];
+// The shoulder, elbow and wrist share pivots; a bend can fold the whole limb against the flank.
+const upperLimb=headRibbon([[5,-3,-4,1],[-2,2,-10,3],[-5,10,-12,9],[-11,18,-13,17]],29,'#a9d6cd');
+const foreLimb=headRibbon([[1,-1,-2,0],[7,1.5,3,5.5],[12,6,8,9],[14,11,12,12]],23,'#b0d7d5');
+const talon=headRibbon([[0,-1.4,-.6,1.3],[5,-1.3,4.6,1],[9,0,8.4,1.2],[11,3.8,10.5,4.2],[10,6,10,6]],10,'#d1dfd3');
+function drawClaws(t,near){
+ const side=near?1:-1;
+ function stroke(part,u,phase,alpha){
+   for(let j=0;j<part.bands.length;j++){
+     const facing=.5+.5*cos(phase-.64*j);
+     ctx.strokeStyle=tint(u,.06+.45*facing**4);
+     ctx.lineWidth=.14+.09*facing;
+     ctx.globalAlpha=alpha*(.28+.52*facing);ctx.stroke(part.bands[j]);
+   }
+   ctx.strokeStyle=tint(u,.22);ctx.lineWidth=.15;ctx.globalAlpha=.19*alpha;ctx.stroke(part.weft);
+ }
+ for(const front of [false,true]){
+   const u=(front?.79:.32)+(near?0:.024),i=Math.round(u*(ribCount-1));
+   const fx=forwardX[i],fy=forwardY[i],bend=side*curvature[i];
+   const drift=sin(t*.97+u*5+side*.62);
+   const alpha=(near?.86:.46)*(front?1:.82);
+   ctx.save();ctx.transform(fx,fy,-side*fy,side*fx,baseX[i],baseY[i]);
+   const scale=(front?1.1:.87)*(near?1:.85);
+   ctx.scale(scale,scale);ctx.rotate((front?-.14:.25)+.17*drift+.20*bend);
+   const phase=9*u-1.15*t+side*1.45;
+   stroke(upperLimb,u,phase,alpha);
+   ctx.translate(-12,17.5);ctx.rotate(.28*drift+.27*bend+(front?-.22:.45));
+   stroke(foreLimb,u,phase+.38,alpha);
+   ctx.translate(13,11.5);
+   for(const angle of [-.78,.02,.73]){
+     ctx.save();ctx.rotate(angle*(.90+.16*drift));
+     stroke(talon,u,phase+.67+angle*.4,alpha);ctx.restore();
+   }
+   ctx.restore();
+ }
+}
+function dragonHead(t){
+ const root=chain[0],fx=forwardX[ribCount-1],fy=forwardY[ribCount-1];
+ ctx.save();ctx.transform(fx,fy,-fy,fx,root.x,root.y);
+ for(let i=0;i<dragonSilks.length;i++){
+   const silk=dragonSilks[i];ctx.strokeStyle=silk.pigment;
+   for(let j=0;j<silk.bands.length;j++){
+     const light=.5+.5*cos(t*.82+i*.67+j*.91);
+     ctx.globalAlpha=.29+.38*light;ctx.lineWidth=.18+.07*light;ctx.stroke(silk.bands[j]);
+   }
+   ctx.globalAlpha=.23;ctx.lineWidth=.18;ctx.stroke(silk.weft);
+ }
+ ctx.drawImage(glintSprite,2,-12,9,9);
+ ctx.beginPath();ctx.moveTo(3,-8.4);ctx.quadraticCurveTo(7,-9.5,10,-7);
+ ctx.quadraticCurveTo(6.3,-6.2,3,-8.4);ctx.fillStyle='#c9fff0';ctx.globalAlpha=.91;ctx.fill();
+ ctx.restore();
+}
 function barbels(t,near){
  const side=near?1:-1,root=chain[0],fx=forwardX[ribCount-1],fy=forwardY[ribCount-1];
  const phase=t*.86+side*1.12,drag=ease(speed/110),bank=yawRate/(1+Math.abs(yawRate));
@@ -571,7 +664,7 @@ function barbels(t,near){
  const tipTurn=near?19+4*sin(phase):4-3*cos(phase);
  for(let k=0;k<=ribbonSteps;k++){
    const u=k/ribbonSteps,arch=sin(PI*u);
-   const along=-3.2+reach*arch+(3+4*side-15*drag+6*attention)*u+tipTurn*u**5;
+   const along=31+reach*arch+(-24+4*side-15*drag+6*attention)*u+tipTurn*u**5;
    const out=side*(.9+spread*u*u*(2-u)+2.8*u*u*sin(phase-5*u));
    const split=ease((u-.66)/.34),width=(.15+1.35*arch)*cos(phase*.54+2*u)+2*split,skew=arch+.9*split;
    const p=ribbon[k];
@@ -638,9 +731,9 @@ function draw(){
  ctx.save();ctx.scale(unit,unit);
  glints.length=0;
  preparePose();prepareHelices(t);
- tailSilk(t);barbels(t,false);featherFans(t,false);
+ tailSilk(t);drawClaws(t,false);barbels(t,false);featherFans(t,false);
  layer(t,1);innerSilk(false);layer(t,0);innerSilk(true);crossingThreads(t);spineHighlights(t);
- featherFans(t,true);drawWake();barbels(t,true);lanterns(t);
+ featherFans(t,true);drawWake();drawClaws(t,true);lanterns(t);dragonHead(t);barbels(t,true);
  // Highlight migrates along the seam with the bend instead of lighting the entire body.
  for(let first=0;first<ribCount-1;first+=8){
    const end=Math.min(ribCount-1,first+8),v=(rows[first].u+rows[end].u)*.5;
